@@ -27,6 +27,31 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+  <!-- SITE ENTRY LOCK SCREEN -->
+  <div id="siteLockScreen" class="fixed inset-0 z-[100] bg-[#0A0A0A] flex items-center justify-center p-4">
+    <div class="card rounded-2xl p-6 w-full max-w-xs text-center space-y-4 border border-[#2C2C2C]">
+      <div class="w-12 h-12 mx-auto rounded-lg bg-[#CC0000] flex items-center justify-center font-jost font-extrabold text-xl tracking-wider">B</div>
+      <div>
+        <h1 class="font-jost font-bold text-xl tracking-wide">BADDIE <span class="text-[#CC0000]">POS</span></h1>
+        <p class="text-[11px] text-gray-400 tracking-widest uppercase mt-0.5">Authorized Staff Only</p>
+      </div>
+      <form onsubmit="unlockSite(event)" class="space-y-3">
+        <input
+          id="sitePinInput"
+          type="password"
+          inputmode="numeric"
+          placeholder="Enter Access PIN"
+          autofocus
+          class="w-full text-center tracking-[0.25em] bg-[#141414] border border-[#333] rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#CC0000]"
+        />
+        <p id="sitePinError" class="text-xs text-red-400 hidden">Incorrect PIN. Try again.</p>
+        <button type="submit" class="w-full btn-red font-jost font-bold py-2.5 rounded-lg text-sm tracking-wide">
+          UNLOCK POS
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- HEADER -->
   <header class="sticky top-0 z-30 bg-[#0A0A0A]/95 backdrop-blur border-b border-[#2C2C2C] px-4 py-3 flex items-center justify-between gap-2">
     <div class="flex items-center gap-3">
@@ -262,7 +287,8 @@
       measurementId: "G-ZY24506XJW"
     };
 
-    const ADMIN_PIN = "1234";
+    const ADMIN_PIN = "1425";
+    const SITE_PIN = "1425";
 
     const DEFAULT_PRODUCTS = [
       { sku: "BD-RF-15", name: "Red Flag", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
@@ -289,6 +315,22 @@
     let expenses = JSON.parse(localStorage.getItem("baddie_expenses") || "[]");
     let cart = [];
     let chartInstance = null;
+
+    function unlockSite(e) {
+      e.preventDefault();
+      const input = document.getElementById("sitePinInput");
+      const err = document.getElementById("sitePinError");
+      if (input.value === SITE_PIN) {
+        sessionStorage.setItem("baddie_site_unlocked", "1");
+        document.getElementById("siteLockScreen").classList.add("hidden");
+        err.classList.add("hidden");
+        initFirebase();
+      } else {
+        err.classList.remove("hidden");
+        input.value = "";
+        input.focus();
+      }
+    }
 
     function setBadge(online, text) {
       const b = document.getElementById("syncBadge");
@@ -680,7 +722,10 @@
     }
 
     renderAll();
-    initFirebase();
+    if (sessionStorage.getItem("baddie_site_unlocked") === "1") {
+      document.getElementById("siteLockScreen").classList.add("hidden");
+      initFirebase();
+    }
   </script>
 </body>
 </html>
