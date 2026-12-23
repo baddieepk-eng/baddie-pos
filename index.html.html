@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0A0A0A" />
+  <title>BADDIE POS | baddie.pk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Jost:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg: #0A0A0A; --card: #1A1A1A; --crimson: #CC0000; --border: #2C2C2C; }
+    body { background: var(--bg); color: #FFFFFF; font-family: 'Inter', sans-serif; }
+    h1, h2, h3, .font-jost { font-family: 'Jost', sans-serif; }
+    .card { background: var(--card); border: 1px solid var(--border); }
+    .btn-red { background: var(--crimson); color: #FFFFFF; }
+    .btn-red:hover { background: #A80000; }
+    .tab-active { border-bottom: 2px solid var(--crimson); color: #FFFFFF; }
+    .tab-idle { color: #9CA3AF; }
+    @media print {
+      body * { visibility: hidden; }
+      #receiptPrint, #receiptPrint * { visibility: visible; }
+      #receiptPrint { position: fixed; inset: 0; background: #FFFFFF !important; color: #000000 !important; padding: 20px; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="sticky top-0 z-30 bg-[#0A0A0A]/95 backdrop-blur border-b border-[#2C2C2C] px-4 py-3 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded bg-[#CC0000] flex items-center justify-center font-jost font-extrabold text-sm tracking-wider">B</div>
+      <div>
+        <h1 class="font-jost font-bold text-lg leading-none tracking-wide">BADDIE <span class="text-[#CC0000]">POS</span></h1>
+        <p class="text-[10px] text-gray-400 tracking-widest uppercase">baddie.pk</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="syncBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-yellow-900/50 text-yellow-300 border border-yellow-700/50 font-medium">
+        ● Connecting...
+      </span>
+      <button id="pinToggleBtn" onclick="handleRoleToggle()" class="text-xs px-3 py-1.5 rounded-lg bg-[#1F1F1F] border border-[#3A3A3A] hover:border-[#CC0000] flex items-center gap-1.5">
+        <span id="roleIcon">🔒</span>
+        <span id="roleLabel">Staff</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- TABS -->
+  <nav class="bg-[#121212] border-b border-[#2C2C2C] px-4 flex gap-6 overflow-x-auto text-sm font-medium">
+    <button onclick="switchTab('pos')" id="tab-pos" class="py-3 whitespace-nowrap tab-active">Checkout</button>
+    <button onclick="switchTab('inventory')" id="tab-inventory" class="py-3 whitespace-nowrap tab-idle">Inventory</button>
+    <button onclick="switchTab('sales')" id="tab-sales" class="py-3 whitespace-nowrap tab-idle">Sales Log</button>
+    <button onclick="switchTab('dashboard')" id="tab-dashboard" class="py-3 whitespace-nowrap tab-idle admin-only hidden">Dashboard</button>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 p-4 max-w-7xl w-full mx-auto">
+
+    <!-- CHECKOUT TAB -->
+    <section id="view-pos" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-2 space-y-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="setSizeFilter('ALL')" class="size-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#CC0000] text-white" data-size="ALL">All</button>
+          <button onclick="setSizeFilter('15 ml')" class="size-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F1F1F] text-gray-300 border border-[#333]" data-size="15 ml">15 ml Extrait</button>
+          <button onclick="setSizeFilter('2 ml')" class="size-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F1F1F] text-gray-300 border border-[#333]" data-size="2 ml">2 ml Vial</button>
+          <input id="searchSku" oninput="renderProductGrid()" type="text" placeholder="Search fragrance or SKU..." class="ml-auto bg-[#1A1A1A] border border-[#333] rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-[#CC0000] w-48" />
+        </div>
+        <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- CART -->
+      <div class="card rounded-xl p-4 flex flex-col h-fit sticky top-20">
+        <div class="flex items-center justify-between border-b border-[#2C2C2C] pb-2 mb-3">
+          <h2 class="font-jost font-bold text-base">Current Order</h2>
+          <button onclick="clearCart()" class="text-xs text-gray-400 hover:text-[#CC0000]">Clear</button>
+        </div>
+        <div id="cartItems" class="space-y-2 max-h-64 overflow-y-auto mb-3 text-sm">
+          <p class="text-gray-500 text-xs text-center py-6">Tap a bottle to add to cart</p>
+        </div>
+
+        <div class="border-t border-[#2C2C2C] pt-3 space-y-2 text-xs">
+          <div class="flex justify-between items-center">
+            <span class="text-gray-400">Channel</span>
+            <select id="channelSelect" class="bg-[#0A0A0A] border border-[#333] rounded px-2 py-1 text-xs">
+              <option>Pop-Up Kiosk - Lahore</option>
+              <option>baddie.pk Online</option>
+              <option>Instagram DM</option>
+            </select>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-gray-400">Payment</span>
+            <select id="paymentSelect" class="bg-[#0A0A0A] border border-[#333] rounded px-2 py-1 text-xs">
+              <option>Cash</option>
+              <option>Card / POS</option>
+              <option>Raast / JazzCash</option>
+              <option>Bank Transfer</option>
+            </select>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-gray-400">Order Discount (PKR)</span>
+            <input id="orderDiscount" type="number" min="0" value="0" oninput="renderCart()" class="w-24 text-right bg-[#0A0A0A] border border-[#333] rounded px-2 py-1 text-xs" />
+          </div>
+          <div class="flex justify-between text-sm font-bold pt-2 border-t border-[#2C2C2C]">
+            <span>Total Due</span>
+            <span id="cartTotal" class="text-[#CC0000] font-jost text-lg">PKR 0</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-gray-400">Cash Tendered</span>
+            <input id="cashTendered" type="number" min="0" value="" placeholder="0" oninput="renderCart()" class="w-24 text-right bg-[#0A0A0A] border border-[#333] rounded px-2 py-1 text-xs" />
+          </div>
+          <div class="flex justify-between text-xs text-green-400 font-semibold">
+            <span>Change Due</span>
+            <span id="changeDue">PKR 0</span>
+          </div>
+          <button onclick="completeOrder()" class="w-full btn-red font-jost font-bold py-2.5 rounded-lg text-sm tracking-wide mt-2">
+            COMPLETE ORDER
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- INVENTORY TAB -->
+    <section id="view-inventory" class="hidden space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h2 class="font-jost font-bold text-lg">Inventory & Products</h2>
+        <button onclick="openProductModal()" class="admin-only hidden btn-red text-xs font-semibold px-3 py-2 rounded-lg">
+          + Add New Product
+        </button>
+      </div>
+      <div class="card rounded-xl overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-[#121212] text-gray-400 uppercase">
+            <tr>
+              <th class="p-3">SKU</th>
+              <th class="p-3">Product</th>
+              <th class="p-3">Size</th>
+              <th class="p-3 admin-only hidden">Cost</th>
+              <th class="p-3">Retail</th>
+              <th class="p-3">Stock</th>
+              <th class="p-3">Status</th>
+              <th class="p-3 admin-only hidden text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="inventoryTable" class="divide-y divide-[#2C2C2C]"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SALES LOG TAB -->
+    <section id="view-sales" class="hidden space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h2 class="font-jost font-bold text-lg">Sales Log</h2>
+        <button onclick="exportSalesCSV()" class="bg-[#1F1F1F] border border-[#3A3A3A] hover:border-[#CC0000] text-xs px-3 py-2 rounded-lg">
+          Export CSV (for Excel)
+        </button>
+      </div>
+      <div class="card rounded-xl overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-[#121212] text-gray-400 uppercase">
+            <tr>
+              <th class="p-3">Receipt</th>
+              <th class="p-3">Date</th>
+              <th class="p-3">Channel</th>
+              <th class="p-3">Items</th>
+              <th class="p-3">Payment</th>
+              <th class="p-3 text-right">Net Total</th>
+              <th class="p-3 text-right admin-only hidden">Profit</th>
+            </tr>
+          </thead>
+          <tbody id="salesTable" class="divide-y divide-[#2C2C2C]"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ADMIN DASHBOARD TAB -->
+    <section id="view-dashboard" class="hidden space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="card rounded-xl p-4 border-l-4 border-l-[#CC0000]">
+          <p class="text-[11px] text-gray-400 uppercase">Net Revenue</p>
+          <p id="kpiRevenue" class="font-jost text-xl font-bold mt-1">PKR 0</p>
+        </div>
+        <div class="card rounded-xl p-4 border-l-4 border-l-[#555]">
+          <p class="text-[11px] text-gray-400 uppercase">Total COGS</p>
+          <p id="kpiCogs" class="font-jost text-xl font-bold mt-1">PKR 0</p>
+        </div>
+        <div class="card rounded-xl p-4 border-l-4 border-l-green-500">
+          <p class="text-[11px] text-gray-400 uppercase">Gross Profit</p>
+          <p id="kpiProfit" class="font-jost text-xl font-bold mt-1">PKR 0</p>
+        </div>
+        <div class="card rounded-xl p-4 border-l-4 border-l-white">
+          <p class="text-[11px] text-gray-400 uppercase">Orders / Margin</p>
+          <p id="kpiOrders" class="font-jost text-xl font-bold mt-1">0 (0%)</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card rounded-xl p-4">
+          <h3 class="font-jost font-bold text-sm mb-3">Revenue by Channel</h3>
+          <canvas id="channelChart" height="180"></canvas>
+        </div>
+        <div class="card rounded-xl p-4 space-y-3">
+          <h3 class="font-jost font-bold text-sm">Quick Expense Entry</h3>
+          <div class="flex gap-2">
+            <input id="expNote" type="text" placeholder="Expense (e.g., Packaging, Ads)" class="flex-1 bg-[#0A0A0A] border border-[#333] rounded px-3 py-1.5 text-xs" />
+            <input id="expAmount" type="number" placeholder="PKR" class="w-24 bg-[#0A0A0A] border border-[#333] rounded px-3 py-1.5 text-xs" />
+            <button onclick="addExpense()" class="btn-red px-3 py-1.5 rounded text-xs font-semibold">Add</button>
+          </div>
+          <div id="expenseList" class="text-xs space-y-1 max-h-44 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PRODUCT MODAL -->
+  <div id="productModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="card rounded-xl p-5 w-full max-w-md space-y-3">
+      <h3 id="modalTitle" class="font-jost font-bold text-lg">Add New Product</h3>
+      <input type="hidden" id="editDocId" />
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <label class="col-span-1">SKU
+          <input id="pSku" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" placeholder="BD-XX-15" />
+        </label>
+        <label class="col-span-1">Size
+          <input id="pSize" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" placeholder="15 ml" />
+        </label>
+        <label class="col-span-2">Product Name
+          <input id="pName" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" placeholder="Red Flag" />
+        </label>
+        <label>Unit Cost (PKR)
+          <input id="pCost" type="number" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" value="800" />
+        </label>
+        <label>Retail Price (PKR)
+          <input id="pPrice" type="number" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" value="1450" />
+        </label>
+        <label>Stock Qty
+          <input id="pStock" type="number" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" value="50" />
+        </label>
+        <label>Reorder Level
+          <input id="pReorder" type="number" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2" value="10" />
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeProductModal()" class="px-4 py-2 text-xs rounded-lg bg-[#2A2A2A]">Cancel</button>
+        <button onclick="saveProduct()" class="btn-red px-4 py-2 text-xs font-semibold rounded-lg">Save Product</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HIDDEN PRINT RECEIPT -->
+  <div id="receiptPrint" class="hidden text-xs font-mono"></div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyA-mbHMbqBuJWTizIh1iYBIUOs2WWfyOno",
+      authDomain: "baddie-pos.firebaseapp.com",
+      projectId: "baddie-pos",
+      storageBucket: "baddie-pos.firebasestorage.app",
+      messagingSenderId: "275717696934",
+      appId: "1:275717696934:web:ccf1016cc1c1a368917367",
+      measurementId: "G-ZY24506XJW"
+    };
+
+    const ADMIN_PIN = "1234";
+
+    const DEFAULT_PRODUCTS = [
+      { sku: "BD-RF-15", name: "Red Flag", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
+      { sku: "BD-TF-15", name: "The Flex", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
+      { sku: "BD-EG-15", name: "End Game", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
+      { sku: "BD-DR-15", name: "Dopamine Rush", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
+      { sku: "BD-AG-15", name: "Anonymous Glitch", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
+      { sku: "BD-HB-15", name: "Heart Breaker", size: "15 ml", cost: 800, price: 1450, stock: 50, reorder: 10 },
+      { sku: "BD-RF-02", name: "Red Flag", size: "2 ml", cost: 150, price: 300, stock: 80, reorder: 15 },
+      { sku: "BD-TF-02", name: "The Flex", size: "2 ml", cost: 150, price: 300, stock: 80, reorder: 15 },
+      { sku: "BD-EG-02", name: "End Game", size: "2 ml", cost: 150, price: 300, stock: 80, reorder: 15 },
+      { sku: "BD-DR-02", name: "Dopamine Rush", size: "2 ml", cost: 150, price: 300, stock: 80, reorder: 15 },
+      { sku: "BD-AG-02", name: "Anonymous Glitch", size: "2 ml", cost: 150, price: 300, stock: 80, reorder: 15 },
+      { sku: "BD-HB-02", name: "Heart Breaker", size: "2 ml", cost: 150, price: 300, stock: 80, reorder: 15 }
+    ];
+
+    let fb = null;
+    let db = null;
+    let isCloud = false;
+    let isAdmin = false;
+    let sizeFilter = "ALL";
+    let products = JSON.parse(localStorage.getItem("baddie_products") || "null") || DEFAULT_PRODUCTS.map(p => ({ id: p.sku, ...p }));
+    let salesLog = JSON.parse(localStorage.getItem("baddie_sales") || "[]");
+    let expenses = JSON.parse(localStorage.getItem("baddie_expenses") || "[]");
+    let cart = [];
+    let chartInstance = null;
+
+    function setBadge(online, text) {
+      const b = document.getElementById("syncBadge");
+      b.textContent = text;
+      b.className = online
+        ? "text-[11px] px-2.5 py-1 rounded-full bg-green-900/50 text-green-300 border border-green-700/50 font-medium"
+        : "text-[11px] px-2.5 py-1 rounded-full bg-red-900/50 text-red-300 border border-red-700/50 font-medium";
+    }
+
+    function switchTab(tab) {
+      ["pos","inventory","sales","dashboard"].forEach(t => {
+        document.getElementById("view-" + t).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById("tab-" + t);
+        btn.classList.toggle("tab-active", t === tab);
+        btn.classList.toggle("tab-idle", t !== tab);
+      });
+      if (tab === "dashboard") renderDashboard();
+    }
+
+    function handleRoleToggle() {
+      if (isAdmin) {
+        isAdmin = false;
+      } else {
+        const pin = prompt("Enter Admin PIN:");
+        if (pin !== ADMIN_PIN) return alert("Incorrect PIN");
+        isAdmin = true;
+      }
+      document.getElementById("roleIcon").textContent = isAdmin ? "🔓" : "🔒";
+      document.getElementById("roleLabel").textContent = isAdmin ? "Admin" : "Staff";
+      document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", !isAdmin));
+      if (!isAdmin && !document.getElementById("view-dashboard").classList.contains("hidden")) switchTab("pos");
+      renderAll();
+    }
+
+    function setSizeFilter(size) {
+      sizeFilter = size;
+      document.querySelectorAll(".size-pill").forEach(btn => {
+        const active = btn.dataset.size === size;
+        btn.className = active
+          ? "size-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#CC0000] text-white"
+          : "size-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1F1F1F] text-gray-300 border border-[#333]";
+      });
+      renderProductGrid();
+    }
+
+    function renderProductGrid() {
+      const q = (document.getElementById("searchSku").value || "").toLowerCase();
+      const filtered = products.filter(p =>
+        (sizeFilter === "ALL" || p.size === sizeFilter) &&
+        (p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
+      );
+      document.getElementById("productGrid").innerHTML = filtered.map(p => {
+        const oos = p.stock <= 0;
+        return `<button onclick="addToCart('${p.id}')" ${oos ? "disabled" : ""} class="card rounded-xl p-3 text-left transition hover:border-[#CC0000] ${oos ? 'opacity-40 cursor-not-allowed' : ''}">
+          <div class="flex justify-between items-start gap-1">
+            <span class="text-[10px] font-mono text-gray-400">${p.sku}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded ${oos ? 'bg-red-900/60 text-red-300' : (p.stock <= p.reorder ? 'bg-yellow-900/60 text-yellow-300' : 'bg-[#2A2A2A] text-gray-300')}">${p.stock} left</span>
+          </div>
+          <p class="font-jost font-bold text-sm mt-1.5 leading-tight">${p.name}</p>
+          <p class="text-[11px] text-gray-400">${p.size}</p>
+          <p class="font-jost font-bold text-[#CC0000] text-sm mt-2">PKR ${Number(p.price).toLocaleString()}</p>
+        </button>`;
+      }).join("");
+    }
+
+    function addToCart(id) {
+      const p = products.find(x => x.id === id);
+      if (!p || p.stock <= 0) return;
+      const existing = cart.find(c => c.id === id);
+      if (existing) {
+        if (existing.qty >= p.stock) return alert("Not enough stock for " + p.name);
+        existing.qty += 1;
+      } else {
+        cart.push({ ...p, qty: 1 });
+      }
+      renderCart();
+    }
+
+    function updateCartQty(id, delta) {
+      const item = cart.find(c => c.id === id);
+      const p = products.find(x => x.id === id);
+      if (!item) return;
+      item.qty += delta;
+      if (item.qty <= 0) cart = cart.filter(c => c.id !== id);
+      else if (p && item.qty > p.stock) item.qty = p.stock;
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      document.getElementById("orderDiscount").value = 0;
+      document.getElementById("cashTendered").value = "";
+      renderCart();
+    }
+
+    function renderCart() {
+      const wrap = document.getElementById("cartItems");
+      if (!cart.length) {
+        wrap.innerHTML = '<p class="text-gray-500 text-xs text-center py-6">Tap a bottle to add to cart</p>';
+      } else {
+        wrap.innerHTML = cart.map(c => `
+          <div class="flex items-center justify-between bg-[#121212] border border-[#2C2C2C] rounded-lg p-2">
+            <div class="min-w-0 pr-2">
+              <p class="font-semibold text-xs truncate">${c.name} (${c.size})</p>
+              <p class="text-[11px] text-gray-400">PKR ${c.price.toLocaleString()}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="updateCartQty('${c.id}', -1)" class="w-6 h-6 rounded bg-[#2A2A2A] text-xs font-bold">-</button>
+              <span class="w-5 text-center text-xs font-bold">${c.qty}</span>
+              <button onclick="updateCartQty('${c.id}', 1)" class="w-6 h-6 rounded bg-[#2A2A2A] text-xs font-bold">+</button>
+            </div>
+          </div>
+        `).join("");
+      }
+      const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const disc = Math.max(0, Number(document.getElementById("orderDiscount").value || 0));
+      const total = Math.max(0, subtotal - disc);
+      const tendered = Number(document.getElementById("cashTendered").value || 0);
+      document.getElementById("cartTotal").textContent = "PKR " + total.toLocaleString();
+      document.getElementById("changeDue").textContent = "PKR " + Math.max(0, tendered - total).toLocaleString();
+    }
+
+    async function completeOrder() {
+      if (!cart.length) return alert("Cart is empty.");
+      const disc = Math.max(0, Number(document.getElementById("orderDiscount").value || 0));
+      const subtotal = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const cogs = cart.reduce((s, c) => s + Number(c.cost || 0) * c.qty, 0);
+      const netTotal = Math.max(0, subtotal - disc);
+      const order = {
+        receiptId: "ORD-" + Date.now().toString().slice(-6),
+        date: new Date().toISOString().slice(0, 10),
+        ts: Date.now(),
+        channel: document.getElementById("channelSelect").value,
+        payment: document.getElementById("paymentSelect").value,
+        items: cart.map(c => ({ sku: c.sku, name: c.name, size: c.size, qty: c.qty, price: c.price, cost: c.cost })),
+        discount: disc,
+        subtotal,
+        netTotal,
+        cogs,
+        profit: netTotal - cogs
+      };
+
+      if (isCloud && db && fb) {
+        try {
+          await fb.runTransaction(db, async (tx) => {
+            for (const c of cart) {
+              const ref = fb.doc(db, "products", c.id);
+              const s = await tx.get(ref);
+              if (!s.exists()) throw new Error("Missing product: " + c.sku);
+              const newStock = Number(s.data().stock) - c.qty;
+              if (newStock < 0) throw new Error("Insufficient stock for " + c.name);
+              tx.update(ref, { stock: newStock });
+            }
+            const saleRef = fb.doc(fb.collection(db, "sales_log"));
+            tx.set(saleRef, order);
+          });
+        } catch (err) {
+          return alert("Order blocked: " + err.message);
+        }
+      } else {
+        cart.forEach(c => {
+          const p = products.find(x => x.id === c.id);
+          if (p) p.stock = Math.max(0, p.stock - c.qty);
+        });
+        salesLog.unshift(order);
+        localStorage.setItem("baddie_products", JSON.stringify(products));
+        localStorage.setItem("baddie_sales", JSON.stringify(salesLog));
+        renderAll();
+      }
+
+      if (confirm(`Order ${order.receiptId} saved (PKR ${netTotal.toLocaleString()}). Print receipt?`)) {
+        const rp = document.getElementById("receiptPrint");
+        rp.innerHTML = `<div class="max-w-xs mx-auto">
+          <h2 style="text-align:center;font-weight:bold;font-size:18px;">BADDIE (baddie.pk)</h2>
+          <p style="text-align:center;">${order.receiptId} | ${order.date}</p>
+          <p style="text-align:center;">${order.channel} | ${order.payment}</p>
+          <hr style="margin:8px 0;"/>
+          ${order.items.map(i => `<div style="display:flex;justify-content:space-between;"><span>${i.qty}x ${i.name} (${i.size})</span><span>${(i.qty*i.price).toLocaleString()}</span></div>`).join("")}
+          <hr style="margin:8px 0;"/>
+          <div style="display:flex;justify-content:space-between;"><span>Discount</span><span>-${order.discount.toLocaleString()}</span></div>
+          <div style="display:flex;justify-content:space-between;font-weight:bold;font-size:14px;"><span>TOTAL</span><span>PKR ${order.netTotal.toLocaleString()}</span></div>
+          <p style="text-align:center;margin-top:12px;">Thank you for choosing BADDIE.</p>
+        </div>`;
+        rp.classList.remove("hidden");
+        window.print();
+        rp.classList.add("hidden");
+      }
+      clearCart();
+    }
+
+    function renderInventory() {
+      document.getElementById("inventoryTable").innerHTML = products.map(p => {
+        const badge = p.stock <= 0
+          ? '<span class="px-2 py-0.5 rounded bg-red-900/60 text-red-300 font-semibold">OUT</span>'
+          : (p.stock <= p.reorder ? '<span class="px-2 py-0.5 rounded bg-yellow-900/60 text-yellow-300 font-semibold">LOW</span>' : '<span class="px-2 py-0.5 rounded bg-green-900/60 text-green-300 font-semibold">IN STOCK</span>');
+        return `<tr class="hover:bg-[#1F1F1F]/50">
+          <td class="p-3 font-mono">${p.sku}</td>
+          <td class="p-3 font-semibold">${p.name}</td>
+          <td class="p-3 text-gray-400">${p.size}</td>
+          <td class="p-3 ${isAdmin ? '' : 'hidden'} admin-only">PKR ${Number(p.cost).toLocaleString()}</td>
+          <td class="p-3">PKR ${Number(p.price).toLocaleString()}</td>
+          <td class="p-3 font-bold">${p.stock}</td>
+          <td class="p-3">${badge}</td>
+          <td class="p-3 text-right ${isAdmin ? '' : 'hidden'} admin-only space-x-2">
+            <button onclick="openProductModal('${p.id}')" class="text-blue-400 hover:underline">Edit</button>
+            <button onclick="deleteProduct('${p.id}')" class="text-red-400 hover:underline">Delete</button>
+          </td>
+        </tr>`;
+      }).join("");
+    }
+
+    function openProductModal(id = "") {
+      document.getElementById("editDocId").value = id;
+      const p = products.find(x => x.id === id);
+      document.getElementById("modalTitle").textContent = p ? "Edit Product" : "Add New Product";
+      document.getElementById("pSku").value = p ? p.sku : "";
+      document.getElementById("pSku").disabled = !!p;
+      document.getElementById("pSize").value = p ? p.size : "15 ml";
+      document.getElementById("pName").value = p ? p.name : "";
+      document.getElementById("pCost").value = p ? p.cost : 800;
+      document.getElementById("pPrice").value = p ? p.price : 1450;
+      document.getElementById("pStock").value = p ? p.stock : 50;
+      document.getElementById("pReorder").value = p ? p.reorder : 10;
+      document.getElementById("productModal").classList.remove("hidden");
+    }
+    function closeProductModal() { document.getElementById("productModal").classList.add("hidden"); }
+
+    async function saveProduct() {
+      const sku = document.getElementById("pSku").value.trim().toUpperCase();
+      if (!sku) return alert("SKU required");
+      const data = {
+        sku,
+        size: document.getElementById("pSize").value.trim() || "15 ml",
+        name: document.getElementById("pName").value.trim() || "Unnamed",
+        cost: Number(document.getElementById("pCost").value || 0),
+        price: Number(document.getElementById("pPrice").value || 0),
+        stock: Number(document.getElementById("pStock").value || 0),
+        reorder: Number(document.getElementById("pReorder").value || 10)
+      };
+      if (isCloud && db && fb) {
+        await fb.setDoc(fb.doc(db, "products", sku), data);
+      } else {
+        const idx = products.findIndex(x => x.id === sku);
+        if (idx >= 0) products[idx] = { id: sku, ...data };
+        else products.push({ id: sku, ...data });
+        localStorage.setItem("baddie_products", JSON.stringify(products));
+        renderAll();
+      }
+      closeProductModal();
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm("Delete " + id + "?")) return;
+      if (isCloud && db && fb) {
+        await fb.deleteDoc(fb.doc(db, "products", id));
+      } else {
+        products = products.filter(x => x.id !== id);
+        localStorage.setItem("baddie_products", JSON.stringify(products));
+        renderAll();
+      }
+    }
+
+    function renderSales() {
+      document.getElementById("salesTable").innerHTML = salesLog.map(s => `
+        <tr class="hover:bg-[#1F1F1F]/50">
+          <td class="p-3 font-mono">${s.receiptId}</td>
+          <td class="p-3 text-gray-400">${s.date}</td>
+          <td class="p-3">${s.channel}</td>
+          <td class="p-3 text-gray-300">${(s.items || []).map(i => `${i.qty}x ${i.name}`).join(", ")}</td>
+          <td class="p-3">${s.payment}</td>
+          <td class="p-3 text-right font-bold">PKR ${Number(s.netTotal).toLocaleString()}</td>
+          <td class="p-3 text-right text-green-400 ${isAdmin ? '' : 'hidden'} admin-only">PKR ${Number(s.profit || 0).toLocaleString()}</td>
+        </tr>
+      `).join("") || '<tr><td colspan="7" class="p-6 text-center text-gray-500">No sales yet</td></tr>';
+    }
+
+    function exportSalesCSV() {
+      const rows = [["Receipt","Date","Channel","Payment","Items","Discount","NetTotal","COGS","Profit"]];
+      salesLog.forEach(s => rows.push([
+        s.receiptId, s.date, `"${s.channel}"`, `"${s.payment}"`,
+        `"${(s.items||[]).map(i => `${i.qty}x ${i.sku}`).join(";")}"`,
+        s.discount || 0, s.netTotal || 0, s.cogs || 0, s.profit || 0
+      ]));
+      const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "Baddie_POS_Sales.csv";
+      a.click();
+    }
+
+    async function addExpense() {
+      const note = document.getElementById("expNote").value.trim();
+      const amount = Number(document.getElementById("expAmount").value || 0);
+      if (!note || amount <= 0) return;
+      const item = { note, amount, date: new Date().toISOString().slice(0,10), ts: Date.now() };
+      if (isCloud && db && fb) await fb.addDoc(fb.collection(db, "expenses"), item);
+      else { expenses.unshift(item); localStorage.setItem("baddie_expenses", JSON.stringify(expenses)); renderDashboard(); }
+      document.getElementById("expNote").value = "";
+      document.getElementById("expAmount").value = "";
+    }
+
+    function renderDashboard() {
+      if (!isAdmin) return;
+      const rev = salesLog.reduce((s, x) => s + Number(x.netTotal || 0), 0);
+      const cogs = salesLog.reduce((s, x) => s + Number(x.cogs || 0), 0);
+      const profit = rev - cogs;
+      const margin = rev > 0 ? ((profit / rev) * 100).toFixed(1) : "0.0";
+      document.getElementById("kpiRevenue").textContent = "PKR " + rev.toLocaleString();
+      document.getElementById("kpiCogs").textContent = "PKR " + cogs.toLocaleString();
+      document.getElementById("kpiProfit").textContent = "PKR " + profit.toLocaleString();
+      document.getElementById("kpiOrders").textContent = `${salesLog.length} (${margin}%)`;
+
+      document.getElementById("expenseList").innerHTML = expenses.map(e => `
+        <div class="flex justify-between bg-[#121212] px-3 py-1.5 rounded border border-[#2C2C2C]">
+          <span>${e.date} — ${e.note}</span>
+          <span class="text-[#CC0000] font-semibold">PKR ${Number(e.amount).toLocaleString()}</span>
+        </div>
+      `).join("") || '<p class="text-gray-500">No expenses logged.</p>';
+
+      const chMap = {};
+      salesLog.forEach(s => { chMap[s.channel] = (chMap[s.channel] || 0) + Number(s.netTotal || 0); });
+      const ctx = document.getElementById("channelChart");
+      if (chartInstance) chartInstance.destroy();
+      chartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: Object.keys(chMap).length ? Object.keys(chMap) : ["No Data"],
+          datasets: [{ label: "Net Revenue (PKR)", data: Object.keys(chMap).length ? Object.values(chMap) : [0], backgroundColor: "#CC0000" }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { color: "#9CA3AF" } }, x: { ticks: { color: "#9CA3AF" } } } }
+      });
+    }
+
+    function renderAll() {
+      renderProductGrid();
+      renderInventory();
+      renderSales();
+      if (isAdmin) renderDashboard();
+    }
+
+    async function initFirebase() {
+      let settled = false;
+      const fallbackTimer = setTimeout(() => {
+        if (!settled && !isCloud) setBadge(false, "● Offline Mode");
+      }, 4500);
+
+      try {
+        const [{ initializeApp }, fs] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js")
+        ]);
+        fb = fs;
+        const app = initializeApp(firebaseConfig);
+        db = fs.getFirestore(app);
+
+        const snap = await fs.getDocs(fs.collection(db, "products"));
+        if (snap.empty) {
+          for (const p of DEFAULT_PRODUCTS) {
+            await fs.setDoc(fs.doc(db, "products", p.sku), p);
+          }
+        }
+        fs.onSnapshot(fs.collection(db, "products"), (s) => {
+          products = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => a.sku.localeCompare(b.sku));
+          localStorage.setItem("baddie_products", JSON.stringify(products));
+          renderAll();
+        }, () => setBadge(false, "● Offline Mode"));
+        fs.onSnapshot(fs.collection(db, "sales_log"), (s) => {
+          salesLog = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.ts || 0) - (a.ts || 0));
+          localStorage.setItem("baddie_sales", JSON.stringify(salesLog));
+          renderAll();
+        });
+        fs.onSnapshot(fs.collection(db, "expenses"), (s) => {
+          expenses = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.ts || 0) - (a.ts || 0));
+          localStorage.setItem("baddie_expenses", JSON.stringify(expenses));
+          renderAll();
+        });
+
+        settled = true;
+        clearTimeout(fallbackTimer);
+        isCloud = true;
+        setBadge(true, "● Live Cloud");
+      } catch (e) {
+        settled = true;
+        clearTimeout(fallbackTimer);
+        console.warn("Firebase offline fallback:", e);
+        isCloud = false;
+        setBadge(false, "● Offline Mode");
+      }
+    }
+
+    renderAll();
+    initFirebase();
+  </script>
+</body>
+</html>
