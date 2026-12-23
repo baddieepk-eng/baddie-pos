@@ -18,6 +18,8 @@
     .btn-red:hover { background: #A80000; }
     .tab-active { border-bottom: 2px solid var(--crimson); color: #FFFFFF; }
     .tab-idle { color: #9CA3AF; }
+    .sticky-action { position: sticky; right: 0; background: #1A1A1A; box-shadow: -8px 0 12px -8px rgba(0,0,0,0.85); }
+    thead .sticky-action { background: #121212; }
     @media print {
       body * { visibility: hidden; }
       #receiptPrint, #receiptPrint * { visibility: visible; }
@@ -155,7 +157,7 @@
         </button>
       </div>
       <div class="card rounded-xl overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="w-full min-w-[44rem] text-left text-xs">
           <thead class="bg-[#121212] text-gray-400 uppercase">
             <tr>
               <th class="p-3">SKU</th>
@@ -176,7 +178,10 @@
     <!-- SALES LOG TAB -->
     <section id="view-sales" class="hidden space-y-4">
       <div class="flex items-center justify-between flex-wrap gap-2">
-        <h2 class="font-jost font-bold text-lg">Sales Log</h2>
+        <div>
+          <h2 class="font-jost font-bold text-lg">Sales Log</h2>
+          <p id="salesAdminHint" class="text-[11px] text-gray-400">Unlock Admin (PIN 1425) to Return or Cancel completed orders.</p>
+        </div>
         <div class="flex items-center gap-2">
           <select id="statusFilter" onchange="renderSales()" class="bg-[#1F1F1F] border border-[#3A3A3A] rounded-lg px-2.5 py-2 text-xs">
             <option value="ALL">All Statuses</option>
@@ -190,18 +195,18 @@
         </div>
       </div>
       <div class="card rounded-xl overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="w-full min-w-[54rem] text-left text-xs">
           <thead class="bg-[#121212] text-gray-400 uppercase">
             <tr>
-              <th class="p-3">Receipt</th>
-              <th class="p-3">Date</th>
-              <th class="p-3">Channel</th>
+              <th class="p-3 whitespace-nowrap">Receipt</th>
+              <th class="p-3 whitespace-nowrap">Date</th>
+              <th class="p-3 whitespace-nowrap">Channel</th>
               <th class="p-3">Items</th>
-              <th class="p-3">Payment</th>
-              <th class="p-3">Status</th>
-              <th class="p-3 text-right">Net Total</th>
-              <th class="p-3 text-right admin-only hidden">Profit</th>
-              <th class="p-3 text-right admin-only hidden">Actions</th>
+              <th class="p-3 whitespace-nowrap">Payment</th>
+              <th class="p-3 whitespace-nowrap">Status</th>
+              <th class="p-3 whitespace-nowrap text-right">Net Total</th>
+              <th class="p-3 whitespace-nowrap text-right admin-only hidden">Profit</th>
+              <th class="p-3 whitespace-nowrap text-right admin-only hidden sticky-action">Order Actions</th>
             </tr>
           </thead>
           <tbody id="salesTable" class="divide-y divide-[#2C2C2C]"></tbody>
@@ -280,6 +285,27 @@
         <button onclick="closeProductModal()" class="px-4 py-2 text-xs rounded-lg bg-[#2A2A2A]">Cancel</button>
         <button onclick="saveProduct()" class="btn-red px-4 py-2 text-xs font-semibold rounded-lg">Save Product</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ORDER RETURN / CANCEL MODAL -->
+  <div id="orderActionModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+    <div class="card rounded-xl p-5 w-full max-w-sm space-y-3">
+      <h3 class="font-jost font-bold text-lg">Update Order Status</h3>
+      <p id="orderActionSummary" class="text-xs text-gray-300"></p>
+      <input type="hidden" id="actionOrderKey" />
+      <label class="block text-xs text-gray-400">Reason (optional)
+        <input id="actionReason" type="text" placeholder="e.g., Customer returned, COD refused" class="mt-1 w-full bg-[#0A0A0A] border border-[#333] rounded px-2.5 py-2 text-xs" />
+      </label>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="confirmOrderStatus('RETURNED')" class="px-3 py-2 rounded-lg text-xs font-semibold bg-yellow-600/90 hover:bg-yellow-600 text-black">
+          Mark Returned
+        </button>
+        <button onclick="confirmOrderStatus('CANCELLED')" class="btn-red px-3 py-2 rounded-lg text-xs font-semibold">
+          Mark Cancelled
+        </button>
+      </div>
+      <button onclick="closeOrderActionModal()" class="w-full px-3 py-2 rounded-lg text-xs bg-[#2A2A2A]">Close</button>
     </div>
   </div>
 
@@ -370,6 +396,9 @@
       }
       document.getElementById("roleIcon").textContent = isAdmin ? "🔓" : "🔒";
       document.getElementById("roleLabel").textContent = isAdmin ? "Admin" : "Staff";
+      document.getElementById("salesAdminHint").textContent = isAdmin
+        ? "Admin active: click Return or Cancel on any Completed order to restore stock."
+        : "Unlock Admin (PIN 1425) to Return or Cancel completed orders.";
       document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hidden", !isAdmin));
       if (!isAdmin && !document.getElementById("view-dashboard").classList.contains("hidden")) switchTab("pos");
       renderAll();
@@ -532,15 +561,40 @@
       clearCart();
     }
 
-    async function updateOrderStatus(orderKey, newStatus) {
+    function openOrderActionModal(orderKey) {
+      if (!isAdmin) {
+        alert("Unlock Admin mode (PIN 1425) to Return or Cancel orders.");
+        return;
+      }
+      const order = salesLog.find(s => (s.id || s.receiptId) === orderKey);
+      if (!order) return alert("Order not found.");
+      if ((order.status || "COMPLETED") !== "COMPLETED") {
+        return alert(`Order ${order.receiptId} is already ${order.status}.`);
+      }
+      document.getElementById("actionOrderKey").value = orderKey;
+      document.getElementById("actionReason").value = "";
+      document.getElementById("orderActionSummary").textContent =
+        `${order.receiptId} • PKR ${Number(order.netTotal).toLocaleString()} • ${(order.items || []).map(i => `${i.qty}x ${i.name}`).join(", ")}`;
+      document.getElementById("orderActionModal").classList.remove("hidden");
+    }
+
+    function closeOrderActionModal() {
+      document.getElementById("orderActionModal").classList.add("hidden");
+    }
+
+    async function confirmOrderStatus(newStatus) {
+      const orderKey = document.getElementById("actionOrderKey").value;
+      const reason = document.getElementById("actionReason").value.trim();
+      closeOrderActionModal();
+      await updateOrderStatus(orderKey, newStatus, reason);
+    }
+
+    async function updateOrderStatus(orderKey, newStatus, reason = "") {
       if (!isAdmin) return alert("Unlock Admin mode first.");
       const order = salesLog.find(s => (s.id || s.receiptId) === orderKey);
       if (!order) return alert("Order not found.");
       const currentStatus = order.status || "COMPLETED";
       if (currentStatus !== "COMPLETED") return alert(`Order is already ${currentStatus}.`);
-
-      const label = newStatus === "RETURNED" ? "Return" : "Cancel";
-      if (!confirm(`${label} order ${order.receiptId}?\nStock for these items will be added back to inventory.`)) return;
 
       if (isCloud && db && fb && order.id) {
         try {
@@ -548,17 +602,29 @@
             const saleRef = fb.doc(db, "sales_log", order.id);
             const saleSnap = await tx.get(saleRef);
             if (!saleSnap.exists()) throw new Error("Order missing in cloud.");
-            if ((saleSnap.data().status || "COMPLETED") !== "COMPLETED") {
+            const saleData = saleSnap.data();
+            if ((saleData.status || "COMPLETED") !== "COMPLETED") {
               throw new Error("Order was already updated.");
             }
-            for (const item of (order.items || [])) {
-              const prodRef = fb.doc(db, "products", item.sku);
+            const items = saleData.items || order.items || [];
+            const prodSnaps = [];
+            for (const item of items) {
+              const sku = item.sku || item.id;
+              if (!sku) continue;
+              const prodRef = fb.doc(db, "products", sku);
               const prodSnap = await tx.get(prodRef);
+              prodSnaps.push({ prodRef, prodSnap, qty: Number(item.qty || 0) });
+            }
+            for (const { prodRef, prodSnap, qty } of prodSnaps) {
               if (prodSnap.exists()) {
-                tx.update(prodRef, { stock: Number(prodSnap.data().stock || 0) + Number(item.qty || 0) });
+                tx.update(prodRef, { stock: Number(prodSnap.data().stock || 0) + qty });
               }
             }
-            tx.update(saleRef, { status: newStatus, updatedAt: Date.now() });
+            tx.update(saleRef, {
+              status: newStatus,
+              statusReason: reason,
+              updatedAt: Date.now()
+            });
           });
         } catch (err) {
           return alert("Update failed: " + err.message);
@@ -569,6 +635,7 @@
           if (p) p.stock = Number(p.stock || 0) + Number(item.qty || 0);
         });
         order.status = newStatus;
+        order.statusReason = reason;
         order.updatedAt = Date.now();
         localStorage.setItem("baddie_products", JSON.stringify(products));
         localStorage.setItem("baddie_sales", JSON.stringify(salesLog));
@@ -660,28 +727,29 @@
             ? '<span class="px-2 py-0.5 rounded bg-red-900/60 text-red-300 font-semibold">CANCELLED</span>'
             : '<span class="px-2 py-0.5 rounded bg-green-900/60 text-green-300 font-semibold">COMPLETED</span>';
         const actions = st === "COMPLETED"
-          ? `<button onclick="updateOrderStatus('${key}', 'RETURNED')" class="text-yellow-400 hover:underline">Return</button>
-             <button onclick="updateOrderStatus('${key}', 'CANCELLED')" class="text-red-400 hover:underline">Cancel</button>`
-          : '<span class="text-gray-500">—</span>';
+          ? `<button onclick="openOrderActionModal('${key}')" class="px-2 py-1 rounded bg-yellow-600/20 text-yellow-300 border border-yellow-600/40 hover:bg-yellow-600/30">Return</button>
+             <button onclick="openOrderActionModal('${key}')" class="px-2 py-1 rounded bg-red-600/20 text-red-300 border border-red-600/40 hover:bg-red-600/30">Cancel</button>`
+          : `<span class="text-gray-500">${s.statusReason ? s.statusReason : "—"}</span>`;
         const dim = st !== "COMPLETED" ? "opacity-60 line-through" : "";
         return `<tr class="hover:bg-[#1F1F1F]/50">
-          <td class="p-3 font-mono">${s.receiptId}</td>
-          <td class="p-3 text-gray-400">${s.date}</td>
-          <td class="p-3">${s.channel}</td>
+          <td class="p-3 font-mono whitespace-nowrap">${s.receiptId}</td>
+          <td class="p-3 text-gray-400 whitespace-nowrap">${s.date}</td>
+          <td class="p-3 whitespace-nowrap">${s.channel}</td>
           <td class="p-3 text-gray-300">${(s.items || []).map(i => `${i.qty}x ${i.name}`).join(", ")}</td>
-          <td class="p-3">${s.payment}</td>
-          <td class="p-3">${badge}</td>
-          <td class="p-3 text-right font-bold ${dim}">PKR ${Number(s.netTotal).toLocaleString()}</td>
-          <td class="p-3 text-right text-green-400 ${dim} ${isAdmin ? '' : 'hidden'} admin-only">PKR ${Number(s.profit || 0).toLocaleString()}</td>
-          <td class="p-3 text-right space-x-2 ${isAdmin ? '' : 'hidden'} admin-only">${actions}</td>
+          <td class="p-3 whitespace-nowrap">${s.payment}</td>
+          <td class="p-3 whitespace-nowrap">${badge}</td>
+          <td class="p-3 text-right font-bold whitespace-nowrap ${dim}">PKR ${Number(s.netTotal).toLocaleString()}</td>
+          <td class="p-3 text-right text-green-400 whitespace-nowrap ${dim} ${isAdmin ? '' : 'hidden'} admin-only">PKR ${Number(s.profit || 0).toLocaleString()}</td>
+          <td class="p-3 text-right whitespace-nowrap space-x-1.5 sticky-action ${isAdmin ? '' : 'hidden'} admin-only">${actions}</td>
         </tr>`;
       }).join("") || '<tr><td colspan="9" class="p-6 text-center text-gray-500">No matching orders</td></tr>';
     }
 
     function exportSalesCSV() {
-      const rows = [["Receipt","Date","Status","Channel","Payment","Items","Discount","NetTotal","COGS","Profit"]];
+      const rows = [["Receipt","Date","Status","Reason","Channel","Payment","Items","Discount","NetTotal","COGS","Profit"]];
       salesLog.forEach(s => rows.push([
-        s.receiptId, s.date, s.status || "COMPLETED", `"${s.channel}"`, `"${s.payment}"`,
+        s.receiptId, s.date, s.status || "COMPLETED", `"${(s.statusReason || "").replace(/"/g, '""')}"`,
+        `"${s.channel}"`, `"${s.payment}"`,
         `"${(s.items||[]).map(i => `${i.qty}x ${i.sku}`).join(";")}"`,
         s.discount || 0, s.netTotal || 0, s.cogs || 0, s.profit || 0
       ]));
